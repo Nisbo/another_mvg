@@ -13,6 +13,10 @@ URL_EFA_ARRIVALS = "https://m.mvv-muenchen.de/efa/XML_DM_REQUEST"
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.10 Safari/605.1.1"
 
 CONF_MONITOR_TYPE = "monitor_type"  # departure or arrival
+CONF_DEPARTURE_API = "departure_api"
+DEPARTURE_API_MVV = "mvv"
+DEPARTURE_API_MVG = "mvg"
+DEFAULT_DEPARTURE_API = DEPARTURE_API_MVV
 CONF_GLOBALID = "globalid"  # required
 CONF_GLOBALID2 = "globalid2"  # optional but not recommened because of 2 API calls
 CONF_ONLYLINE = "onlyline"  # optional
