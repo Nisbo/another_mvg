@@ -311,6 +311,7 @@
                     "advanced_options": {
                        "name": "Erweiterte Einstellungen",
                        "data": {
+                          "departure_api": "Datenquelle für Abfahrten",
                           "increased_limit": "Erweitertes Limit",
                           "globalid2": "Global ID 2",
                           "timezone_from": "Zeitzone von",
@@ -322,7 +323,8 @@
 	                          "exclude_attributes_from_recorder": "Sensorattribute nicht in der History speichern"
                        },
                        "data_description": {
-                          "increased_limit": "Diese Option dient dazu, fehlende Einträge nach Mitternacht zu korrigieren, falls viele Filter verwendet werden. Nutze diese Option nur, wenn abends weniger Einträge als gewünscht angezeigt werden. Taste Dich langsam in 10er-Schritten vor, da diese Option zu unnötigen zusätzlichen API-Abfragen führen kann.",
+                          "departure_api": "Wählt die Datenquelle für Abfahrten. Gilt auch für die zweite Haltestelle.",
+                          "increased_limit": "Ruft zusätzliche Abfahrten ab, damit nach dem Filtern mehr passende Fahrten übrig bleiben. Die eingestellte Anzeigeanzahl bleibt gleich. Erhöhe das Limit bei Bedarf in 10er-Schritten. Bei der MVG-API kann ein höheres Limit eine zusätzliche Abfrage für den Folgetag auslösen, wenn die erste Antwort weniger Abfahrten als angefordert enthält.",
                           "globalid2": "Wenn Du zwei Stationen nah beieinander (oder weit voneinander entfernt) haben, wie einen Bahnhof und eine Bushaltestelle, Kannst Du beide in einer Karte kombinieren. Beachte, dass Du die Transportarten für beide Stationen auswählen musst. Die Verwendung dieser Funktion kann zu Problemen führen, da es innerhalb einer Sekunde zwei API-Aufrufe gibt, und es ist möglich, dass die API den zweiten Aufruf blockiert. Wenn Du diese Option nur für eine Karte verwendest, sollte es kein Problem sein, aber wenn Du es für mehr verwendest, steigt das Risiko, dass die API die Anfrage blockiert. Wenn Du die Global ID 2 nicht kennst, kannst Du diese später unter **'KONFIGURIEREN'** über die Option **'Zusätzliche Station (Global ID 2) - suchen und speichern'** auswählen. Alternativ kannst Du die Global ID für Deine Station auch hier finden: https://www.mvg.de/api/bgw-pt/v3/locations?query=Pasing. Ersetze dafür einfach den Namen in der Abfrage. Du musst die Global ID im Format **de:09162:2** eingeben.",
                           "timezone_from": "Normalerweise sollte dies nicht geändert werden, es sei denn, Dein Server läuft in einer anderen Zeitzone, die Zeiten werden nicht korrekt angezeigt oder Du möchtest die Abfahrten in einer anderen Zeitzone sehen. Gebe die Zeitzone im Format wie Europe/Berlin oder UTC ein. Das Feld darf nicht leer sein.",
                           "timezone_to": "Normalerweise sollte dies nicht geändert werden, es sei denn, Dein Server läuft in einer anderen Zeitzone, die Zeiten werden nicht korrekt angezeigt oder Du möchtest die Abfahrten in einer anderen Zeitzone sehen. Gebe die Zeitzone im Format wie Europe/Berlin oder UTC ein. Das Feld darf nicht leer sein.",
@@ -580,6 +582,7 @@
                     "advanced_options": {
                        "name": "Erweiterte Einstellungen",
                        "data": {
+                          "departure_api": "Datenquelle für Abfahrten",
                           "increased_limit": "Erweitertes Limit",
                           "globalid2": "Global ID 2",
                           "timezone_from": "Zeitzone von",
@@ -591,7 +594,8 @@
 	                          "exclude_attributes_from_recorder": "Sensorattribute nicht in der History speichern"
                        },
                        "data_description": {
-                          "increased_limit": "Diese Option dient dazu, fehlende Einträge nach Mitternacht zu korrigieren, falls viele Filter verwendet werden. Nutze diese Option nur, wenn abends weniger Einträge als gewünscht angezeigt werden. Taste Dich langsam in 10er-Schritten vor, da diese Option zu unnötigen zusätzlichen API-Abfragen führen kann.",
+                          "departure_api": "Wählt die Datenquelle für Abfahrten. Gilt auch für die zweite Haltestelle.",
+                          "increased_limit": "Ruft zusätzliche Abfahrten ab, damit nach dem Filtern mehr passende Fahrten übrig bleiben. Die eingestellte Anzeigeanzahl bleibt gleich. Erhöhe das Limit bei Bedarf in 10er-Schritten. Bei der MVG-API kann ein höheres Limit eine zusätzliche Abfrage für den Folgetag auslösen, wenn die erste Antwort weniger Abfahrten als angefordert enthält.",
                           "globalid2": "Wenn Du zwei Stationen nah beieinander (oder weit voneinander entfernt) haben, wie einen Bahnhof und eine Bushaltestelle, Kannst Du beide in einer Karte kombinieren. Beachte, dass Du die Transportarten für beide Stationen auswählen musst. Die Verwendung dieser Funktion kann zu Problemen führen, da es innerhalb einer Sekunde zwei API-Aufrufe gibt, und es ist möglich, dass die API den zweiten Aufruf blockiert. Wenn Du diese Option nur für eine Karte verwendest, sollte es kein Problem sein, aber wenn Du es für mehr verwendest, steigt das Risiko, dass die API die Anfrage blockiert. Wenn Du die Global ID 2 nicht kennst, kannst Du diese später unter **'KONFIGURIEREN'** über die Option **'Zusätzliche Station (Global ID 2) - suchen und speichern'** auswählen. Alternativ kannst Du die Global ID für Deine Station auch hier finden: https://www.mvg.de/api/bgw-pt/v3/locations?query=Pasing. Ersetze dafür einfach den Namen in der Abfrage. Du musst die Global ID im Format **de:09162:2** eingeben.",
                           "timezone_from": "Normalerweise sollte dies nicht geändert werden, es sei denn, Dein Server läuft in einer anderen Zeitzone, die Zeiten werden nicht korrekt angezeigt oder Du möchtest die Abfahrten in einer anderen Zeitzone sehen. Gebe die Zeitzone im Format wie Europe/Berlin oder UTC ein. Das Feld darf nicht leer sein.",
                           "timezone_to": "Normalerweise sollte dies nicht geändert werden, es sei denn, Dein Server läuft in einer anderen Zeitzone, die Zeiten werden nicht korrekt angezeigt oder Du möchtest die Abfahrten in einer anderen Zeitzone sehen. Gebe die Zeitzone im Format wie Europe/Berlin oder UTC ein. Das Feld darf nicht leer sein.",
