@@ -16,6 +16,10 @@ from homeassistant.const import CONF_NAME
 from .const import (
     DOMAIN,
     CONF_MONITOR_TYPE,
+    CONF_DEPARTURE_API,
+    DEFAULT_DEPARTURE_API,
+    DEPARTURE_API_MVV,
+    DEPARTURE_API_MVG,
     CONF_GLOBALID,
     CONF_ONLYLINE,
     CONF_HIDEDESTINATION,
@@ -101,6 +105,19 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 _TRANSLATION_CACHE = {}
+
+
+def _departure_api_selector():
+    """Return the common dropdown for sensor creation and editing."""
+    return selector({
+        "select": {
+            "options": [
+                {"value": DEPARTURE_API_MVV, "label": "MVV (EFA)"},
+                {"value": DEPARTURE_API_MVG, "label": "MVG"},
+            ],
+            "mode": "dropdown",
+        }
+    })
 
 class AnotherMVGConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Another MVG integration."""
@@ -447,6 +464,9 @@ class AnotherMVGConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     user_input[CONF_GLOBALID2] = advanced_options[CONF_GLOBALID2]
         
 
+                if CONF_DEPARTURE_API in advanced_options:
+                    user_input[CONF_DEPARTURE_API] = advanced_options[CONF_DEPARTURE_API]
+
                 if CONF_INCREASED_LIMIT in advanced_options:
                     user_input[CONF_INCREASED_LIMIT] = advanced_options[CONF_INCREASED_LIMIT]
 
@@ -505,6 +525,8 @@ class AnotherMVGConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
                 if CONF_LIMIT in user_input:
                     user_input[CONF_LIMIT] = self._normalize_limit(user_input[CONF_LIMIT])
+
+                user_input.setdefault(CONF_DEPARTURE_API, DEFAULT_DEPARTURE_API)
 
                 if CONF_UPDATE_MODE not in user_input:
                     user_input[CONF_UPDATE_MODE] = DEFAULT_UPDATE_MODE
@@ -709,6 +731,9 @@ class AnotherMVGConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             vol.Required("advanced_options"): data_entry_flow.section(
                 vol.Schema(
                     {
+                        vol.Optional(
+                            CONF_DEPARTURE_API, default=DEFAULT_DEPARTURE_API
+                        ): _departure_api_selector(),
                         vol.Optional(CONF_INCREASED_LIMIT,     default=DEFAULT_INCREASED_LIMIT): int,
                         vol.Optional(CONF_GLOBALID2,           default=DEFAULT_CONF_GLOBALID2): str,
                         vol.Optional(CONF_TIMEZONE_FROM,       default=DEFAULT_TIMEZONE_FROM): str,
@@ -956,6 +981,9 @@ class AnotherMVGOptionsFlowHandler(config_entries.OptionsFlow):
             if CONF_GLOBALID2 in advanced_options:
                 user_input[CONF_GLOBALID2] = advanced_options[CONF_GLOBALID2]
 
+            if CONF_DEPARTURE_API in advanced_options:
+                user_input[CONF_DEPARTURE_API] = advanced_options[CONF_DEPARTURE_API]
+
             if CONF_INCREASED_LIMIT in advanced_options:
                 user_input[CONF_INCREASED_LIMIT] = advanced_options[CONF_INCREASED_LIMIT]
 
@@ -1006,6 +1034,10 @@ class AnotherMVGOptionsFlowHandler(config_entries.OptionsFlow):
                         CONF_TIMEZONE_FROM, CONF_TIMEZONE_TO, CONF_ALERT_FOR, CONF_GLOBALID2, CONF_STATS_TEMPLATE, CONF_PROXY_USETIME, CONF_PROXY_URL, CONF_CSS_CODE]:
                 if key not in user_input:
                     user_input[key] = ""  # Explicitly set the field to an empty string if it's not in the user_input
+
+            user_input.setdefault(
+                CONF_DEPARTURE_API, current_data.get(CONF_DEPARTURE_API, DEFAULT_DEPARTURE_API)
+            )
 
             if CONF_MONITOR_TYPE not in user_input:
                 user_input[CONF_MONITOR_TYPE] = current_data.get(CONF_MONITOR_TYPE, DEFAULT_MONITOR_TYPE)
@@ -1093,6 +1125,10 @@ class AnotherMVGOptionsFlowHandler(config_entries.OptionsFlow):
             vol.Required("advanced_options"): data_entry_flow.section(
                 vol.Schema(
                     {
+                        vol.Optional(
+                            CONF_DEPARTURE_API,
+                            default=current_data.get(CONF_DEPARTURE_API, DEFAULT_DEPARTURE_API),
+                        ): _departure_api_selector(),
                         vol.Optional(CONF_INCREASED_LIMIT,     description={"suggested_value": current_data.get(CONF_INCREASED_LIMIT, DEFAULT_INCREASED_LIMIT)}): int,
                         vol.Optional(CONF_GLOBALID2,           description={"suggested_value": current_data.get(CONF_GLOBALID2, "")}): str,
                         vol.Optional(CONF_TIMEZONE_FROM,       description={"suggested_value": current_data.get(CONF_TIMEZONE_FROM, "")}): str,
