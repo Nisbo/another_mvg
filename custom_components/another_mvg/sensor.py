@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 import json
 import logging
@@ -27,6 +27,9 @@ from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from .const import (
     DOMAIN,
     CONF_MONITOR_TYPE,
+    CONF_DEPARTURE_API,
+    DEFAULT_DEPARTURE_API,
+    DEPARTURE_API_MVV,
     CONF_ALERT_FOR,
     CONF_STATS_TEMPLATE,
     CONF_DOUBLESTATIONNUMBER,
@@ -117,6 +120,7 @@ from .const import (
 # integration imports end
 
 _LOGGER = logging.getLogger(__name__)
+_REGIONAL_TRAIN_LABEL = re.compile(r"^(RE|RB)\s+(?=[0-9])")
 
 # time intervall between the updates
 MIN_TIME_BETWEEN_UPDATES = timedelta(minutes=1)
@@ -277,6 +281,7 @@ class ConnectionInfo(SensorEntity):
 
         self._onlyline = config_data.get(CONF_ONLYLINE)
         self._monitor_type = config_data.get(CONF_MONITOR_TYPE, DEFAULT_MONITOR_TYPE)
+        self._departure_api = config_data.get(CONF_DEPARTURE_API, DEFAULT_DEPARTURE_API)
         self._update_mode = config_data.get(CONF_UPDATE_MODE, DEFAULT_UPDATE_MODE)
         self._limit = self.normalize_api_limit(config_data.get(CONF_LIMIT, DEFAULT_LIMIT))
         self._hidedestination = config_data.get(CONF_HIDEDESTINATION)
@@ -314,7 +319,9 @@ class ConnectionInfo(SensorEntity):
         self._maxConnectionErrorTime = 0
         self._offsetInMinutes = config_data.get(CONF_OFFSET_IN_MINUTES, DEFAULT_OFFSET_IN_MINUTES)
         self._proxyURL = config_data.get(CONF_PROXY_URL, DEFAULT_PROXY_URL)
-        self._proxyUsetime = config_data.get(CONF_PROXY_USETIME, DEFAULT_PROXY_USETIME)
+        self._proxyUsetime = self.normalize_non_negative_int(
+            config_data.get(CONF_PROXY_USETIME, DEFAULT_PROXY_USETIME), DEFAULT_PROXY_USETIME
+        )
         self._forceProxy = config_data.get(CONF_FORCE_PROXY, DEFAULT_FORCE_PROXY)
         self._increased_limit = self.normalize_non_negative_int(
             config_data.get(CONF_INCREASED_LIMIT, DEFAULT_INCREASED_LIMIT),
@@ -899,13 +906,7 @@ class ConnectionInfo(SensorEntity):
         # 1st API call for globalid1
         try:
             request_limit = self.get_request_limit()
-            data = await self.get_api_for_globalid(
-                self._name, self._globalid, self._offsetInMinutes, self._transporttypes, request_limit
-            )
-
-            # If data is empty, check if there are results for the next day
-            if not data or len(data) < request_limit:
-                data = await self.fetch_additional_data_for_next_day(data, self._name, self._globalid, self._transporttypes, request_limit)
+            data = await self.get_departures_for_globalid(self._globalid, request_limit)
 
         except MVGException as ex:
             # return the old departures self._custom_attributes["departures"] and set a variable with the info that the departures are outdated
@@ -938,13 +939,7 @@ class ConnectionInfo(SensorEntity):
             await asyncio.sleep(1)
             try:
                 request_limit = self.get_request_limit()
-                data2 = await self.get_api_for_globalid(
-                    self._name, self._globalid2, self._offsetInMinutes, self._transporttypes, request_limit
-                )
-
-                # If data2 is empty, check if there are results for the next day
-                if not data2 or len(data2) < request_limit:  # Überprüft, ob die Liste leer ist
-                    data2 = await self.fetch_additional_data_for_next_day(data2, self._name, self._globalid2, self._transporttypes, request_limit)
+                data2 = await self.get_departures_for_globalid(self._globalid2, request_limit)
 
             except MVGException as ex:
                 # return the old departures self._custom_attributes["departures"] and set a variable with the info that the departures are outdated
@@ -1002,6 +997,22 @@ class ConnectionInfo(SensorEntity):
         self._dataOutdated = ""
         return self.pre_process_output(sorted_data)
 
+    async def get_departures_for_globalid(self, global_id: str, request_limit: int) -> list:
+        """Select the departure API and apply the MVG midnight workaround where needed."""
+        if self._departure_api == DEPARTURE_API_MVV:
+            return await self.get_efa_departures_for_globalid(
+                global_id, self._offsetInMinutes, request_limit
+            )
+
+        data = await self.get_api_for_globalid(
+            self._name, global_id, self._offsetInMinutes, self._transporttypes, request_limit
+        )
+        if not data or len(data) < request_limit:
+            data = await self.fetch_additional_data_for_next_day(
+                data, self._name, global_id, self._transporttypes, request_limit
+            )
+        return data
+
     async def fetch_additional_data_for_next_day(self, data, name, globalid, transporttypes, request_limit):
         # wait 1 second because of 509 error
         await asyncio.sleep(1)
@@ -1056,10 +1067,16 @@ class ConnectionInfo(SensorEntity):
         lastRealtimeDepartureTime = 0
         final_departure = None  # Variable for next departure
         
+        only_lines = self._onlyline.split(",") if self._onlyline else []
+        regional_lines = {_REGIONAL_TRAIN_LABEL.sub(r"\1", line) for line in only_lines}
         for departure in sorted_data:
-            # if self._onlyline is set, check if it is the correct line
-            if self._onlyline != "" and departure["label"] not in self._onlyline.split(","):
-                continue
+            label = departure["label"]
+            if only_lines and label not in only_lines:
+                if (
+                    departure["transportType"] != "BAHN"
+                    or _REGIONAL_TRAIN_LABEL.sub(r"\1", label) not in regional_lines
+                ):
+                    continue
             
             # if self._hidedestination is set, check if it is the "NOT correct" destination
             if (
@@ -1616,67 +1633,147 @@ class ConnectionInfo(SensorEntity):
             _LOGGER.error("AnotherMVG: HTTP problem while connecting to the MVV/EFA API for globalid %s - %s - %s", global_id, name, str(ex))
             raise MVGException(f"AnotherMVG: HTTP problem while connecting to the MVV/EFA API for {global_id} - {name}") from ex
 
-    async def get_api_for_globalid(self, name: str, global_id: str, offsetInMinutes: int, transport_types: str, limit: int) -> dict:
-        """Get departure data from API, fallback to proxy server if needed."""
+    async def get_efa_departures_for_globalid(
+        self, global_id: str, offset_in_minutes: int, limit: int
+    ) -> list:
+        """Fetch EFA departures and return the fields used by the departure monitor."""
+        params = {
+            "outputFormat": "rapidJSON",
+            "stateless": "1",
+            "type_dm": "any",
+            "name_dm": global_id,
+            "mode": "direct",
+            "useRealtime": "1",
+            "itdDateTimeDepArr": "dep",
+            "limit": str(self.normalize_api_limit(limit)),
+            "includedMeans": "checkbox",
+        }
+        params.update(self.get_efa_mot_params())
+
+        start_ms = None
+        if offset_in_minutes:
+            start = datetime.now(timezone.utc) + timedelta(minutes=offset_in_minutes)
+            local_start = start.astimezone(ZoneInfo("Europe/Berlin"))
+            params["itdDate"] = local_start.strftime("%Y%m%d")
+            params["itdTime"] = local_start.strftime("%H%M")
+            start_ms = round(start.timestamp() * 1000)
+
+        url = f"{URL_EFA_ARRIVALS}?{urllib.parse.urlencode(params)}"
+        events = await self.get_departure_response(url, global_id, efa=True)
+        return self.normalize_efa_departures(events, start_ms)
+
+    def normalize_efa_departures(self, events: list, start_ms: int | None) -> list:
+        """Adapt EFA stop events to the existing departure filter and card format."""
+        transport_types = {
+            item.strip().upper()
+            for item in (self._transporttypes or DEFAULT_CONF_TRANSPORTTYPES).split(",")
+            if item.strip()
+        }
+        departures = []
+        for event in events:
+            transportation = event.get("transportation") or {}
+            product = transportation.get("product") or {}
+            transport_type = self.map_efa_transport_type(product, transportation)
+            if transport_types and transport_type not in transport_types:
+                continue
+
+            planned_ms = self.efa_time_to_ms(event.get("departureTimePlanned"))
+            if planned_ms is None:
+                continue
+            expected_ms = self.efa_time_to_ms(event.get("departureTimeEstimated")) or planned_ms
+            if start_ms is not None and expected_ms < start_ms:
+                continue
+
+            status = event.get("realtimeStatus") or []
+            if isinstance(status, str):
+                status = [status]
+            label = str(transportation.get("number") or transportation.get("name") or "").strip()
+            train_type = ""
+            if transport_type == "BAHN":
+                label = _REGIONAL_TRAIN_LABEL.sub(r"\1", label)
+                # The card prepends trainType. Regional line labels already include their type.
+                if label.isdigit():
+                    train_type = (transportation.get("properties") or {}).get("trainType") or ""
+
+            departure = {
+                "transportType": transport_type,
+                "label": label,
+                "destination": (transportation.get("destination") or {}).get("name") or "---",
+                "plannedDepartureTime": planned_ms,
+                "realtimeDepartureTime": expected_ms,
+                "delayInMinutes": round((expected_ms - planned_ms) / 60000),
+                "cancelled": "TRIP_CANCELLED" in status or "DEPARTURE_CANCELLED" in status,
+                "trainType": train_type,
+            }
+            track = self.get_efa_track(event.get("location") or {}, transport_type)
+            if track != "---":
+                departure["platform"] = track
+            departures.append(departure)
+        return departures
+
+    async def get_api_for_globalid(
+        self, name: str, global_id: str, offsetInMinutes: int, transport_types: str, limit: int
+    ) -> list:
+        """Fetch MVG departures."""
         request_limit = self.normalize_api_limit(limit)
         url = URL.format(global_id, request_limit, offsetInMinutes, transport_types)
-        headers = {"User-Agent": USER_AGENT}
+        return await self.get_departure_response(url, global_id)
 
-        if self._proxyURL:
-            proxy_url = f"{self._proxyURL}?urlToOpen={urllib.parse.quote(url, safe='')}"
+    async def get_departure_response(self, url: str, global_id: str, *, efa: bool = False) -> list:
+        """Request the selected API directly or via the configured proxy."""
+        if self._forceProxy and not self._proxyURL:
+            raise MVGException("AnotherMVG: Proxy is forced but no proxy URL is configured")
 
-        #_LOGGER.error("AnotherMVG: Test for %s - %s value: %s", global_id, name, self._proxyUsetime)
-    
-        # check if _maxConnectionErrorTime 0 or older than 10 minutes (default)
-        #if self._maxConnectionErrorTime == 0 or (time.time() - self._maxConnectionErrorTime) > self._proxyUsetime:
-        if not self._forceProxy and (self._maxConnectionErrorTime == 0 or (time.time() - self._maxConnectionErrorTime) > self._proxyUsetime):
-            self._maxConnectionErrorTime = 0 # reset
+        proxy_active = (
+            self._proxyURL
+            and self._maxConnectionErrorTime > 0
+            and time.time() - self._maxConnectionErrorTime <= self._proxyUsetime
+        )
+        request_errors = (asyncio.TimeoutError, aiohttp.ClientError, ValueError)
+
+        async with aiohttp.ClientSession(headers={"User-Agent": USER_AGENT}) as session:
+            if not self._forceProxy and not proxy_active:
+                self._maxConnectionErrorTime = 0
+                try:
+                    return await self.request_departure_json(session, url, efa=efa)
+                except request_errors as ex:
+                    if not self._proxyURL:
+                        _LOGGER.error("AnotherMVG: Departure request failed for %s: %s", global_id, ex)
+                        raise MVGException(f"AnotherMVG: Departure request failed for {global_id}") from ex
+                    _LOGGER.warning("AnotherMVG: Using proxy for departures at %s: %s", global_id, ex)
+
             try:
-                async with aiohttp.ClientSession() as session:
-                    async with session.get(url, headers=headers, timeout=10) as req:
-                        if req.ok:
-                            return await req.json()
+                events = await self.request_departure_json(
+                    session, self._proxyURL, efa=efa, params={"urlToOpen": url}
+                )
+            except request_errors as ex:
+                # A failed proxy must not prevent a direct retry at the next update.
+                self._maxConnectionErrorTime = 0
+                _LOGGER.error(
+                    "AnotherMVG: Departure proxy request failed for %s (%s)", global_id, type(ex).__name__
+                )
+                raise MVGException(f"AnotherMVG: Departure proxy request failed for {global_id}") from ex
 
-            except asyncio.CancelledError:
-                raise
+            if not self._forceProxy and not proxy_active:
+                self._maxConnectionErrorTime = int(time.time())
+            return events
 
-            except asyncio.TimeoutError as ex:
-                _LOGGER.error("AnotherMVG: Timeout while connecting to the MVG API for globalid %s - %s - This usually happens if MVG API not available or your internet connection is down. This can also happens if MVG API is rejecting your request. We can do nothing. Normally it will be fixed by its own.", global_id, name)
-                raise MVGException(f"AnotherMVG: Timeout while connecting to the MVG API for globalid {global_id} - {name} - This usually happens if MVG API not available or your internet connection is down. This can also happens if MVG API is rejecting your request. We can do nothing. Normally it will be fixed by its own.") from ex
+    @staticmethod
+    async def request_departure_json(session, url: str, *, efa: bool, params=None) -> list:
+        """Read and validate the response before deciding whether to use the proxy."""
+        async with session.get(url, params=params, timeout=10) as response:
+            response.raise_for_status()
+            payload = await response.json(content_type=None)
 
-            except aiohttp.ClientError as ex:
-                _LOGGER.error("AnotherMVG: HTTP Connection Problem (ClientError) for globalid %s - %s - %s - This usually happens if MVG API is rejecting the request. We can do nothing. Normally it will be fixed by its own.", global_id, name, str(ex))
-                raise MVGException(f"AnotherMVG: HTTP Connection Problem (ClientError) for globalid {global_id} - {name} - This usually happens if MVG API is rejecting your request. We can do nothing. Normally it will be fixed by its own.") from ex
-
-            except Exception as ex:
-                _LOGGER.exception("AnotherMVG: 2. Other problem while connecting to the MVG API for %s - %s", global_id, name)
-                if not self._proxyURL:
-                    raise MVGException(f"AnotherMVG: Other problem while connecting to the MVG API for {global_id} - {name}") from ex
-                # no `raise`, to use the fallback via `mvg.php`
-    
-        # Fallback to own "Proxy"
-        if self._proxyURL:
-            try:
-                if not self._forceProxy:
-                    _LOGGER.warning("AnotherMVG: Proxy as fallback used for %s - %s", global_id, name)
-                else:
-                    _LOGGER.warning("AnotherMVG: Proxy due to settings as fallback used for %s - %s", global_id, name)
-
-                async with aiohttp.ClientSession() as session:
-                    async with session.get(proxy_url, headers=headers, timeout=10) as proxy_req:
-                        if not self._forceProxy and self._maxConnectionErrorTime == 0:
-                            self._maxConnectionErrorTime = int(time.time())  # set UNIX-Timestamp
-                        if proxy_req.ok:
-                            return await proxy_req.json()
-
-            except asyncio.CancelledError:
-                raise
-
-            except Exception as ex:
-                _LOGGER.exception("AnotherMVG: Proxy request failed for %s - %s - %s - Looks like also the Proxy can not reach the API. Maybe the API or the Proxy is down.", global_id, name, str(ex))
-                raise MVGException(f"API and proxy failed for {global_id} - {name}") from ex
-    
-            raise MVGException(f"AnotherMVG: API and proxy failed for {global_id} - {name}")
+        if efa:
+            if not isinstance(payload, dict) or any(
+                message.get("type") == "error" for message in (payload.get("systemMessages") or [])
+            ):
+                raise ValueError("Invalid EFA departure response")
+            payload = payload.get("stopEvents", [])
+        if not isinstance(payload, list):
+            raise ValueError("Departure response is not a list")
+        return payload
 
 
 class ConnectionInfoWithoutRecordedAttributes(ConnectionInfo):
