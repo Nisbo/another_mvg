@@ -1,5 +1,5 @@
 /* AnotherMVG Route */
-const version = "3.0.0-BETA-11.0";
+const version = "3.0.0-BETA-14.0";
 const routeFavoritesStorageKey = "another_mvg_route_favorites_v1";
 const routeTransportTypes = ["SBAHN", "UBAHN", "TRAM", "BUS", "REGIONAL_BUS", "BAHN"];
 const defaultRouteTransportTypes = ["SBAHN", "UBAHN", "TRAM", "BUS", "REGIONAL_BUS"];
@@ -1504,8 +1504,8 @@ class ContentAnotherMVGRoute extends HTMLElement {
             this.content = document.createElement("div");
             const style = document.createElement("style");
             style.textContent = `
-                .container { background: var(--amvg-card-bg-color, #000080); color: var(--amvg-text-color, #fff); border-radius: var(--ha-card-border-radius, 12px); overflow: hidden; position: relative; }
-                .container.favorites-open { min-height: min(560px, 88vh); }
+                .amvg-route-container { background: var(--amvg-card-bg-color, #000080); color: var(--amvg-text-color, #fff); border-radius: var(--ha-card-border-radius, 12px); overflow: hidden; position: relative; }
+                .amvg-route-container.favorites-open { min-height: min(560px, 88vh); }
                 .header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; font-weight: bold; }
                 .route-scroll { overscroll-behavior: contain; }
                 .route-scroll.dragging { cursor: grabbing; user-select: none; }
@@ -1674,7 +1674,7 @@ class ContentAnotherMVGRoute extends HTMLElement {
         ` : "";
 
         this.content.innerHTML = `
-            <div class="container ${this._showFavorites ? "favorites-open" : ""}">
+            <div class="amvg-route-container ${this._showFavorites ? "favorites-open" : ""}">
                 <div class="header">
                     <span>${this.escapeHtml(title)}</span>
                 </div>
