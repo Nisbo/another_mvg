@@ -107,7 +107,7 @@ ANOTHER_MVG_CARDS = [
     {
         "name": "Another MVG Card",
         "filename": "content-card-another-mvg.js",
-        "version": "3.0.0-BETA-11.0",
+        "version": "3.0.0-BETA-14.0",
     },
     {
         "name": "Another MVG Big Card",
@@ -117,12 +117,12 @@ ANOTHER_MVG_CARDS = [
     {
         "name": "Another MVG Search Card",
         "filename": "content-card-another-mvg-search.js",
-        "version": "3.0.0-BETA-11.0",
+        "version": "3.0.0-BETA-14.0",
     },
     {
         "name": "Another MVG Route Card",
         "filename": "content-card-another-mvg-route.js",
-        "version": "3.0.0-BETA-11.0",
+        "version": "3.0.0-BETA-14.0",
     },
     {
         "name": "Another MVG LiveMap Card",
