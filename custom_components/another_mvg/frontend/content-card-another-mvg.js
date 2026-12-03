@@ -1,5 +1,5 @@
 /* AnotherMVG */
-const version = "3.0.0-BETA-11.0";
+const version = "3.0.0-BETA-14.0";
 let debug = false;
 
 class ContentAnotherMVG extends HTMLElement {
@@ -364,7 +364,63 @@ class ContentAnotherMVG extends HTMLElement {
         this.render(this._hass);
     }
 
+    updateDestinationOverflow() {
+        const table = this.content.querySelector(".destination-mode-manual, .destination-mode-marquee");
+        if (!table) return;
+
+        const marquee = table.classList.contains("destination-mode-marquee");
+        table.querySelectorAll(".destination-text").forEach((text) => {
+            const cell = text.parentElement;
+            const distance = text.scrollWidth - cell.clientWidth;
+            cell.classList.toggle("is-overflowing", distance > 1);
+            if (marquee) {
+                text.style.setProperty("--amvg-marquee-distance", `${Math.max(0, distance)}px`);
+            }
+        });
+    }
+
+    enableManualDestinationScroll() {
+        this.content?.querySelectorAll(".destination-text").forEach((text) => {
+            let isDragging = false;
+            let startX = 0;
+            let startScrollLeft = 0;
+
+            text.addEventListener("pointerdown", (event) => {
+                if (!text.parentElement.classList.contains("is-overflowing")) return;
+                isDragging = true;
+                startX = event.clientX;
+                startScrollLeft = text.scrollLeft;
+                text.classList.add("dragging");
+                text.setPointerCapture?.(event.pointerId);
+                event.preventDefault();
+            });
+
+            text.addEventListener("pointermove", (event) => {
+                if (!isDragging) return;
+                text.scrollLeft = startScrollLeft - (event.clientX - startX);
+                event.preventDefault();
+            });
+
+            const stopDragging = (event) => {
+                if (!isDragging) return;
+                isDragging = false;
+                text.classList.remove("dragging");
+                text.releasePointerCapture?.(event.pointerId);
+            };
+
+            text.addEventListener("pointerup", stopDragging);
+            text.addEventListener("pointercancel", stopDragging);
+            text.addEventListener("lostpointercapture", () => {
+                isDragging = false;
+                text.classList.remove("dragging");
+            });
+        });
+    }
+
     connectedCallback() {
+        if (this._destinationResizeObserver) {
+            this._destinationResizeObserver.observe(this.content);
+        }
         if (this.config?.showClock) {
             const clockWithSeconds = this.config.clockWithSeconds ?? false;
 
@@ -377,6 +433,7 @@ class ContentAnotherMVG extends HTMLElement {
     }
 
     disconnectedCallback() {
+        this._destinationResizeObserver?.disconnect();
         this.stopClockTimer();
     }
 
@@ -441,6 +498,18 @@ class ContentAnotherMVG extends HTMLElement {
                 color: var(--amvg-text-color, #FFFFFF);
 
               }
+              :is(.destination-mode-manual, .destination-mode-marquee) tr.item > td { vertical-align: middle; }
+              .destination-mode-clip .destination, .destination-mode-manual .destination, .destination-mode-marquee .destination { max-width: 0; overflow: hidden; }
+              .destination-mode-clip .destination .destination-text { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+              .destination-mode-manual .destination .destination-text { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; }
+              .destination-mode-manual .destination.is-overflowing .destination-text { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; touch-action: pan-y; cursor: grab; user-select: none; }
+              .destination-mode-manual .destination-text::-webkit-scrollbar { display: none; }
+              .destination-mode-manual .destination.is-overflowing .destination-text.dragging { cursor: grabbing; }
+              .destination-mode-marquee .destination { overflow: hidden; white-space: nowrap; }
+              .destination-mode-marquee .destination .destination-text { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; }
+              .destination-mode-marquee .destination.is-overflowing .destination-text { width: max-content; max-width: none; animation: amvg-card-marquee 10s ease-in-out infinite alternate; }
+              .destination-mode-marquee .destination.is-overflowing:hover .destination-text { animation-play-state: paused; }
+              @keyframes amvg-card-marquee { from { transform: translateX(0); } to { transform: translateX(calc(-1 * var(--amvg-marquee-distance, 0px))); } }
               .track {
                 padding: 0 5px;
                 width: fit-content;
@@ -603,6 +672,9 @@ class ContentAnotherMVG extends HTMLElement {
         const entityId              = this.config.entity; // main entity
         const state                 = hass.states[entityId]; // state for main entity
         const globalDepartureFormat = this.config.displayOptions && ["1", "2", "3", "4", "5"].includes(this.config.displayOptions) ? this.config.displayOptions : "1"; // 1 as default
+        const destinationTextMode = ["clip", "marquee", "manual"].includes(this.config.destinationTextMode)
+            ? this.config.destinationTextMode
+            : "wrap";
         const hideTrack             = this.config.hideTrack ?? false; // false as default
         const showType              = this.config.showType  ?? false; // false as default
         const showClock             = this.config.showClock ?? false; // false as default
@@ -810,7 +882,10 @@ class ContentAnotherMVG extends HTMLElement {
                                             </span>
                                         </td>`;
 
-                                html += `<td class="destination">${departure.destination}</td>`;
+                                const destination = destinationTextMode === "wrap"
+                                    ? departure.destination
+                                    : `<span class="destination-text">${departure.destination}</span>`;
+                                html += `<td class="destination">${destination}</td>`;
 
                                 if (!hideTrack) {
                                     html += `<td class="track">${departure.track}</td>`;
@@ -886,7 +961,7 @@ class ContentAnotherMVG extends HTMLElement {
             this.content.innerHTML = `
                 <div class="amvg-container">
                     ${!hideName ? `<div class="amvg-cardname">${titleMarkup}<span class="currentTime" style="float: right; margin-right: 5px;">${showClock ? this.getCurrentTime(clockWithSeconds) : ""}</span></div>` : ""}
-                    <table class="amvg-table"> 
+                    <table class="amvg-table${destinationTextMode === "wrap" ? "" : ` destination-mode-${destinationTextMode}`}">
                         ` + html + `
                     </table>
                 </div>
@@ -898,6 +973,20 @@ class ContentAnotherMVG extends HTMLElement {
                     this.toggleShowAll(entity);
                 });
             });
+            if (destinationTextMode === "manual") {
+                this.enableManualDestinationScroll();
+            }
+            if (destinationTextMode === "manual" || destinationTextMode === "marquee") {
+                this.updateDestinationOverflow();
+                if (!this._destinationResizeObserver) {
+                    this._destinationResizeObserver = new ResizeObserver(() => this.updateDestinationOverflow());
+                }
+                if (this.isConnected) this._destinationResizeObserver.observe(this.content);
+            } else {
+                this._destinationResizeObserver?.disconnect();
+                this._destinationResizeObserver = undefined;
+            }
+
             this.bindManualRefreshHandlers();
             this.bindLineFilterHandlers();
         }
@@ -908,6 +997,9 @@ class ContentAnotherMVG extends HTMLElement {
     setConfig(config) {
         if (!config.entity) {
             throw new Error("You need to define an entity");
+        }
+        if (config.destinationTextMode !== this.config?.destinationTextMode) {
+            this._lastEntityData = {};
         }
         this.config = config;
     }
@@ -1035,6 +1127,12 @@ class ContentAnotherMVG extends HTMLElement {
                 alphabetical: "grouping_sort_alphabetical",
                 next_departure: "grouping_sort_next_departure",
             },
+            destinationTextMode: {
+                wrap: "destination_text_wrap",
+                clip: "destination_text_clip",
+                marquee: "destination_text_marquee",
+                manual: "destination_text_manual",
+            },
             labelClickAction: {
                 off: "label_click_off",
                 filter_line: "label_click_filter_line",
@@ -1115,6 +1213,21 @@ class ContentAnotherMVG extends HTMLElement {
                     { name: "clockWithSeconds", selector: { boolean: {} }, default: false },
                     { name: "hideName",         selector: { boolean: {} }, default: false },
                     { name: "hideTrack",        selector: { boolean: {} }, default: false },
+                    {
+                        name: "destinationTextMode",
+                        selector: {
+                            select: {
+                                mode: "dropdown",
+                                options: [
+                                    { value: "wrap", label: "Wrap" },
+                                    { value: "clip", label: "Clip" },
+                                    { value: "marquee", label: "Auto scroll" },
+                                    { value: "manual", label: "Manual scroll" },
+                                ]
+                            }
+                        },
+                        default: "wrap"
+                    },
                     { name: "showType",         selector: { boolean: {} }, default: false },
                     {
                         name: "maxDepartures",
@@ -1429,6 +1542,7 @@ class ContentAnotherMVG extends HTMLElement {
                 if (schema.name == "clockWithSeconds")      label = "clock_with_seconds";
                 if (schema.name == "hideName")              label = "hidename";
                 if (schema.name == "hideTrack")             label = "hide_track";
+                if (schema.name == "destinationTextMode")   label = "destination_text_mode";
                 if (schema.name == "showType")              label = "show_type";
                 if (schema.name == "maxDepartures")         label = "max_departures";
                 if (schema.name == "maxDepartures2")        label = "max_departures";
@@ -1522,6 +1636,7 @@ class ContentAnotherMVG extends HTMLElement {
                 if (schema.name == "clockWithSeconds")      label = "clock_with_seconds_desc";
                 if (schema.name == "hideName")              label = "hidename_desc";
                 if (schema.name == "hideTrack")             label = "hide_track_desc";
+                if (schema.name == "destinationTextMode")   label = "destination_text_mode_desc";
                 if (schema.name == "showType")              label = "show_type_desc";
                 if (schema.name == "maxDepartures")         label = "max_departures_desc";
                 if (schema.name == "maxDepartures2")        label = "max_departures_desc";
