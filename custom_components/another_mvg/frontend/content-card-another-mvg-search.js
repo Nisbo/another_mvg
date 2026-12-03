@@ -1,5 +1,5 @@
 /* AnotherMVG Search */
-const version = "3.0.0-BETA-11.0";
+const version = "3.0.0-BETA-14.0";
 const favoritesStorageKey = "another_mvg_search_favorites_v1";
 const lastSearchStoragePrefix = "another_mvg_search_last_v1";
 
@@ -858,8 +858,8 @@ class ContentAnotherMVGSearch extends HTMLElement {
             this.content = document.createElement("div");
             const style = document.createElement("style");
             style.textContent = `
-                .container { background: var(--amvg-card-bg-color, #000080); color: var(--amvg-text-color, #fff); border-radius: var(--ha-card-border-radius, 12px); overflow: hidden; position: relative; }
-                .container.search-open { overflow: visible; }
+                .amvg-search-container { background: var(--amvg-card-bg-color, #000080); color: var(--amvg-text-color, #fff); border-radius: var(--ha-card-border-radius, 12px); overflow: hidden; position: relative; }
+                .amvg-search-container.search-open { overflow: visible; }
                 .header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; font-weight: bold; }
                 .controls-wrap { position: relative; z-index: 2; }
                 .controls { display: grid; gap: 8px; padding: 8px; background: rgba(255,255,255,0.08); }
@@ -974,7 +974,7 @@ class ContentAnotherMVGSearch extends HTMLElement {
         `).join("");
 
         this.content.innerHTML = `
-            <div class="container ${(showResults && resultsMode === "dropdown") || this._showFavorites ? "search-open" : ""}">
+            <div class="amvg-search-container ${(showResults && resultsMode === "dropdown") || this._showFavorites ? "search-open" : ""}">
                 <div class="header">
                     <span>${this.escapeHtml(title)}</span>
                     ${this._selectedStation ? `<button class="refresh">${this._loading ? "..." : `<ha-icon icon="mdi:refresh"></ha-icon>`}</button>` : ""}
